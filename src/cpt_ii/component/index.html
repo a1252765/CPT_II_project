@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CPT-II Runner</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 540px;
+      background: #0e1117;
+      color: #f8fafc;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .container {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px 24px;
+      border: 1px solid #262730;
+      border-radius: 12px;
+      background: radial-gradient(circle at center, #131823 0%, #0e1117 100%);
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    .progress-wrap {
+      width: 100%;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .progress-bar {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+      transition: width 0.15s linear;
+    }
+    .stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+      position: relative;
+    }
+    .stimulus {
+      font-size: 136px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      line-height: 1;
+      color: #ffffff;
+      min-height: 150px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .countdown {
+      font-size: 72px;
+      font-weight: 700;
+      color: #38bdf8;
+    }
+    .intro-card {
+      max-width: 560px;
+      background: rgba(30, 41, 59, 0.55);
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 24px 28px;
+    }
+    .intro-card h2 {
+      margin: 0 0 12px 0;
+      font-size: 22px;
+      color: #f8fafc;
+    }
+    .intro-card p {
+      margin: 8px 0;
+      font-size: 15px;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+    .badge-x {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 6px;
+      background: #7f1d1d;
+      color: #fecaca;
+      font-weight: 700;
+    }
+    .btn {
+      margin-top: 16px;
+      padding: 12px 28px;
+      font-size: 15px;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    .btn:active {
+      transform: scale(0.98);
+    }
+    .btn-primary {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: #1d4ed8;
+    }
+    .btn-ghost {
+      background: transparent;
+      color: #94a3b8;
+      border: 1px solid #334155;
+      padding: 6px 12px;
+      font-size: 12px;
+      margin-top: 0;
+    }
+    .btn-ghost:hover {
+      color: #f8fafc;
+      border-color: #64748b;
+    }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #64748b;
+      min-height: 30px;
+    }
+    .feedback-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: transparent;
+      display: inline-block;
+      margin-right: 6px;
+    }
+    .feedback-dot.active {
+      background: #38bdf8;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div>
+      <div class="topbar">
+        <span id="metaLabel">CPT-II · Preparando sesión...</span>
+        <span id="trialCounter">0 / 0</span>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="intro-card" id="introCard">
+        <h2>Instrucciones de la prueba</h2>
+        <p>
+          Aparecerán letras una por una en el centro de la pantalla durante un breve instante.
+        </p>
+        <p>
+          Presiona la <strong>BARRA ESPACIADORA</strong> (o haz clic aquí) lo más rápido posible
+          para <strong>TODAS las letras</strong>, <strong>EXCEPTO</strong> cuando aparezca la letra
+          <span class="badge-x">X</span>.
+        </p>
+        <p style="font-size: 13px; color: #94a3b8;">
+          Mantén la vista en el centro y responde con precisión y rapidez.
+        </p>
+        <button class="btn btn-primary" id="startBtn" type="button">Comenzar prueba</button>
+      </div>
+      <div class="stimulus" id="stimulus" style="display: none;"></div>
+    </div>
+
+    <div class="footer">
+      <div>
+        <span class="feedback-dot" id="responseDot"></span>
+        <span id="hintText">Usa la Barra Espaciadora o clic/toque en el área central</span>
+      </div>
+      <button class="btn btn-ghost" id="abortBtn" type="button" style="display: none;">
+        Finalizar ahora
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const sendMessage = (type, data) => {
+        window.parent.postMessage(
+          Object.assign({ isStreamlitMessage: true, type: type }, data || {}),
+          "*"
+        );
+      };
+
+      let trials = [];
+      let participantId = "1";
+      let modeLabel = "CPT-II";
+      let isRunning = false;
+      let hasSubmitted = false;
+
+      let currentIdx = -1;
+      let trialStartPerf = 0;
+      let trialResponded = false;
+      let sessionStartPerf = 0;
+      let results = [];
+      let stimTimer = null;
+      let nextTimer = null;
+
+      const metaLabel = document.getElementById("metaLabel");
+      const trialCounter = document.getElementById("trialCounter");
+      const progressBar = document.getElementById("progressBar");
+      const introCard = document.getElementById("introCard");
+      const stimulusEl = document.getElementById("stimulus");
+      const stageEl = document.getElementById("stage");
+      const startBtn = document.getElementById("startBtn");
+      const abortBtn = document.getElementById("abortBtn");
+      const responseDot = document.getElementById("responseDot");
+      const hintText = document.getElementById("hintText");
+
+      function updateHeader(idx) {
+        const total = trials.length;
+        const shown = Math.max(0, idx);
+        trialCounter.textContent = `${shown} / ${total}`;
+        const pct = total > 0 ? (shown / total) * 100 : 0;
+        progressBar.style.width = `${pct.toFixed(1)}%`;
+      }
+
+      function recordResponse() {
+        if (!isRunning || currentIdx < 0 || currentIdx >= trials.length || trialResponded) {
+          return;
+        }
+        const rt = performance.now() - trialStartPerf;
+        trialResponded = true;
+        results[currentIdx].rt_ms = Math.round(rt * 100) / 100;
+        responseDot.classList.add("active");
+        setTimeout(() => responseDot.classList.remove("active"), 120);
+      }
+
+      function finishSession(aborted) {
+        if (hasSubmitted) return;
+        hasSubmitted = true;
+        isRunning = false;
+        clearTimeout(stimTimer);
+        clearTimeout(nextTimer);
+        abortBtn.style.display = "none";
+        stimulusEl.style.display = "flex";
+        stimulusEl.className = "intro-card";
+        stimulusEl.innerHTML = aborted
+          ? "<h2>Sesión finalizada anticipadamente</h2><p>Calculando métricas con los ensayos completados...</p>"
+          : "<h2>Prueba completada</h2><p>Procesando métricas neuropsicológicas y generando el dashboard...</p>";
+
+        const completedResults = results.slice(0, Math.max(0, currentIdx + (aborted ? 0 : 1)));
+        const durationMs = Math.round(performance.now() - sessionStartPerf);
+        sendMessage("streamlit:setComponentValue", {
+          value: {
+            status: aborted ? "aborted" : "completed",
+            assessment_duration_ms: durationMs,
+            results: completedResults,
+          },
+        });
+      }
+
+      function runTrial(idx) {
+        if (!isRunning) return;
+        if (idx >= trials.length) {
+          updateHeader(trials.length);
+          finishSession(false);
+          return;
+        }
+
+        currentIdx = idx;
+        trialResponded = false;
+        const t = trials[idx];
+        updateHeader(idx + 1);
+
+        requestAnimationFrame(() => {
+          if (!isRunning) return;
+          trialStartPerf = performance.now();
+          stimulusEl.className = "stimulus";
+          stimulusEl.textContent = t.letter;
+
+          stimTimer = setTimeout(() => {
+            stimulusEl.textContent = "";
+          }, t.stimulus_duration_ms);
+
+          nextTimer = setTimeout(() => {
+            runTrial(idx + 1);
+          }, t.stimulus_duration_ms + t.isi_ms);
+        });
+      }
+
+      function startCountdown() {
+        if (isRunning || trials.length === 0) return;
+        introCard.style.display = "none";
+        stimulusEl.style.display = "flex";
+        abortBtn.style.display = "inline-block";
+        results = trials.map((t) => ({
+          trial_index: t.trial_index,
+          rt_ms: -1,
+        }));
+
+        let count = 3;
+        stimulusEl.className = "countdown";
+        stimulusEl.textContent = String(count);
+        hintText.textContent = "Prepárate...";
+
+        const cdInterval = setInterval(() => {
+          count -= 1;
+          if (count > 0) {
+            stimulusEl.textContent = String(count);
+          } else {
+            clearInterval(cdInterval);
+            isRunning = true;
+            sessionStartPerf = performance.now();
+            hintText.textContent = "Presiona ESPACIO o haz clic para toda letra EXCEPTO X";
+            window.focus();
+            runTrial(0);
+          }
+        }, 800);
+      }
+
+      startBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        startCountdown();
+      });
+
+      abortBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        finishSession(true);
+      });
+
+      stageEl.addEventListener("pointerdown", () => {
+        recordResponse();
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space") {
+          e.preventDefault();
+          recordResponse();
+        }
+      });
+
+      window.addEventListener("message", (event) => {
+        const data = event.data;
+        if (!data || data.type !== "streamlit:render") return;
+        const args = data.args || {};
+
+        if (!isRunning && !hasSubmitted && Array.isArray(args.trials)) {
+          trials = args.trials;
+          participantId = args.participant_id || "1";
+          modeLabel = args.mode_label || "CPT-II";
+          metaLabel.textContent = `${modeLabel} · Participante: ${participantId}`;
+          updateHeader(0);
+        }
+        sendMessage("streamlit:setFrameHeight", { height: 550 });
+      });
+
+      sendMessage("streamlit:componentReady", { apiVersion: 1 });
+      sendMessage("streamlit:setFrameHeight", { height: 550 });
+    })();
+  </script>
+</body>
+</html>

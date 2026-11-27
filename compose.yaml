@@ -1,0 +1,29 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: cpt-ii-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    restart: unless-stopped
+
+  cpt-ii:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cpt-ii-streamlit
+    ports:
+      - "8501:8501"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017
+      - MONGO_DB=cpt_ii_db
+      - CPT_ADMIN_PASSWORD=${CPT_ADMIN_PASSWORD:-}
+    depends_on:
+      - mongo
+    volumes:
+      - ./data/sessions:/app/data/sessions
+    restart: unless-stopped
+
+volumes:
+  mongo_data:

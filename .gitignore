@@ -1,0 +1,23 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Entorno y secretos locales
+.env
+
+# Datos locales de sesiones
+data/sessions/*.csv
+data/sessions/*.json
+!data/sessions/.gitkeep
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
