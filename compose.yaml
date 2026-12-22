@@ -3,12 +3,19 @@ services:
     image: mongo:7
     container_name: cpt-ii-mongo
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     restart: unless-stopped
 
   cpt-ii:
+    image: ghcr.io/a1252765/cpt_ii_project:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -19,8 +26,10 @@ services:
       - MONGO_URI=mongodb://mongo:27017
       - MONGO_DB=cpt_ii_db
       - CPT_ADMIN_PASSWORD=${CPT_ADMIN_PASSWORD:-}
+      - CPT_PUBLIC_URL=${CPT_PUBLIC_URL:-}
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
     volumes:
       - ./data/sessions:/app/data/sessions
     restart: unless-stopped

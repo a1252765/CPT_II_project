@@ -358,6 +358,12 @@ def render_dashboard(
                 width=220,
             )
             st.caption(f"Enlace directo: `{share_url}`")
+            if "localhost" in base_url or "127.0.0.1" in base_url:
+                st.caption(
+                    "Si corres en Docker y quieres escanear desde tu celular en la "
+                    "misma red Wi-Fi, sustituye `localhost` por la IP local de tu PC "
+                    "(ej. `http://192.168.1.X:8501`)."
+                )
         else:
             st.info(
                 "Las sesiones simuladas no se almacenan en base de datos ni en disco, "

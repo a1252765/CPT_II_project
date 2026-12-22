@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,8 +25,24 @@ from cpt_ii.scoring import (
     export_arc_compatible_csv,
 )
 
-DEFAULT_MONGO_URI = "mongodb://localhost:27017"
+DEFAULT_MONGO_URI = ""
 DEFAULT_MONGO_DB = "cpt_ii_db"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _read_dotenv_var(var_name: str) -> str:
+    """Lee una variable opcional desde .env en la raíz si no está en os.environ."""
+    dotenv_path = PROJECT_ROOT / ".env"
+    if not dotenv_path.exists():
+        return ""
+    for line in dotenv_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, val = stripped.split("=", 1)
+        if key.strip() == var_name:
+            return val.strip().strip('"').strip("'")
+    return ""
 
 
 def generate_unique_participant_id() -> str:
@@ -56,27 +74,51 @@ class SessionRepository:
         timeout_ms: int = 1500,
     ) -> None:
         self.sessions_dir = sessions_dir
-        self.mongo_uri = mongo_uri or os.getenv("MONGO_URI", DEFAULT_MONGO_URI)
-        self.db_name = db_name or os.getenv("MONGO_DB", DEFAULT_MONGO_DB)
+        if mongo_uri is not None:
+            self.mongo_uri = mongo_uri.strip()
+        else:
+            self.mongo_uri = (
+                os.getenv("MONGO_URI")
+                or _read_dotenv_var("MONGO_URI")
+                or DEFAULT_MONGO_URI
+            ).strip()
+        self.db_name = (
+            db_name
+            or os.getenv("MONGO_DB")
+            or _read_dotenv_var("MONGO_DB")
+            or DEFAULT_MONGO_DB
+        ).strip()
         self.timeout_ms = timeout_ms
 
-    def _get_collection(self) -> Any:
+    def has_mongo_configured(self) -> bool:
+        """Indica si existe una URI de MongoDB configurada explícitamente."""
+        return bool(self.mongo_uri)
+
+    @contextmanager
+    def _collection_ctx(self) -> Iterator[Any]:
+        if not self.mongo_uri:
+            raise PyMongoError("MONGO_URI no configurado.")
         client: MongoClient[dict[str, Any]] = MongoClient(
             self.mongo_uri,
             serverSelectionTimeoutMS=self.timeout_ms,
         )
-        client.admin.command("ping")
-        db = client[self.db_name]
-        collection = db["sessions"]
-        collection.create_index([("session_key", ASCENDING)], unique=True)
-        collection.create_index([("created_at", DESCENDING)])
-        return collection
+        try:
+            client.admin.command("ping")
+            db = client[self.db_name]
+            collection = db["sessions"]
+            collection.create_index([("session_key", ASCENDING)], unique=True)
+            collection.create_index([("created_at", DESCENDING)])
+            yield collection
+        finally:
+            client.close()
 
     def is_mongo_available(self) -> bool:
-        """Verifica si MongoDB responde dentro del timeout configurado."""
+        """Verifica si MongoDB está configurado y responde dentro del timeout."""
+        if not self.mongo_uri:
+            return False
         try:
-            self._get_collection()
-            return True
+            with self._collection_ctx():
+                return True
         except PyMongoError:
             return False
 
@@ -145,12 +187,13 @@ class SessionRepository:
         }
 
         mongo_saved = False
-        try:
-            col = self._get_collection()
-            col.replace_one({"session_key": session_key}, doc, upsert=True)
-            mongo_saved = True
-        except PyMongoError:
-            mongo_saved = False
+        if self.mongo_uri:
+            try:
+                with self._collection_ctx() as col:
+                    col.replace_one({"session_key": session_key}, doc, upsert=True)
+                mongo_saved = True
+            except PyMongoError:
+                mongo_saved = False
 
         return session_key, csv_path, mongo_saved
 
@@ -160,29 +203,31 @@ class SessionRepository:
         if not safe_key:
             return None
 
-        try:
-            col = self._get_collection()
-            doc = col.find_one({"session_key": safe_key}, {"_id": 0})
-            if doc and "trials" in doc:
-                doc["trials"] = [TrialResult(**t) for t in doc["trials"]]
-                return doc
-        except PyMongoError:
-            pass
+        if self.mongo_uri:
+            try:
+                with self._collection_ctx() as col:
+                    doc = col.find_one({"session_key": safe_key}, {"_id": 0})
+                if doc and "trials" in doc:
+                    doc["trials"] = [TrialResult(**t) for t in doc["trials"]]
+                    return doc
+            except PyMongoError:
+                pass
 
         return load_session_snapshot(self.sessions_dir, safe_key)
 
     def list_sessions(self, limit: int = 500) -> tuple[list[dict[str, Any]], str]:
         """Lista sesiones almacenadas desde MongoDB o desde snapshots locales."""
-        try:
-            col = self._get_collection()
-            docs = list(
-                col.find({}, {"_id": 0, "trials": 0})
-                .sort("created_at", DESCENDING)
-                .limit(limit)
-            )
-            return docs, "mongodb"
-        except PyMongoError:
-            pass
+        if self.mongo_uri:
+            try:
+                with self._collection_ctx() as col:
+                    docs = list(
+                        col.find({}, {"_id": 0, "trials": 0})
+                        .sort("created_at", DESCENDING)
+                        .limit(limit)
+                    )
+                return docs, "mongodb"
+            except PyMongoError:
+                pass
 
         if not self.sessions_dir.exists():
             return [], "local"
@@ -243,13 +288,14 @@ class SessionRepository:
             return False
 
         deleted = False
-        try:
-            col = self._get_collection()
-            res = col.delete_one({"session_key": safe_key})
-            if res.deleted_count > 0:
-                deleted = True
-        except PyMongoError:
-            pass
+        if self.mongo_uri:
+            try:
+                with self._collection_ctx() as col:
+                    res = col.delete_one({"session_key": safe_key})
+                if res.deleted_count > 0:
+                    deleted = True
+            except PyMongoError:
+                pass
 
         for ext in (".json", ".csv"):
             target = self.sessions_dir / f"{safe_key}{ext}"

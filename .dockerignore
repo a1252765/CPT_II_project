@@ -1,8 +1,13 @@
 .git/
+.github/
 .venv/
+.env
+.env.*
+!.env.example
 .pytest_cache/
 .ruff_cache/
 __pycache__/
 *.pyc
+tests/
 data/sessions/*.csv
 data/sessions/*.json
