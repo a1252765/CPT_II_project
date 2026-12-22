@@ -6,7 +6,7 @@ An interactive, self-contained implementation of **Conners' Continuous Performan
 
 ## 1. Scientific Background: CPT-II & the HYPERAKTIV Dataset
 
-This project is an experimental companion to `ARC_project` and `MLS_project`, grounded in the **HYPERAKTIV** multimodal adult ADHD clinical dataset (**Hicks et al., 2021**), which combines psychiatric assessments, actigraphy, heart-rate variability (HRV), and computerized **Conners' Continuous Performance Test II (CPT-II)** records from adult patients evaluated for ADHD.
+This project is an experimental companion to `ARC_project` and `MLS_project`, grounded in the **HYPERAKTIV** clinical dataset (**Hicks et al., 2021**; available at [Simula Datasets](https://datasets.simula.no/hyperaktiv/) and [OSF](https://osf.io/3agwr/)), which combines psychiatric assessments, motor activity (actigraphy), heart-rate variability (HRV), and computerized **Conners' Continuous Performance Test II (CPT-II)** records from adult patients evaluated for ADHD.
 
 ### How the CPT-II Paradigm Works
 
@@ -192,6 +192,32 @@ uv run streamlit run app.py
 ```bash
 uv run ruff check src pages tests app.py
 uv run pytest -v
+```
+
+---
+
+## 9. Official Dataset Access & References
+
+The original HYPERAKTIV raw CSV files (`CPT_II_ConnersContinuousPerformanceTest.csv`, `patient_info.csv`, `features.csv`, actigraphy, and HRV series) are **not** redistributed inside this repository in accordance with their original **CC BY-NC 4.0** license. You can obtain the official dataset directly from:
+
+- **Simula Datasets Portal:** [https://datasets.simula.no/hyperaktiv/](https://datasets.simula.no/hyperaktiv/)
+- **Open Science Framework (OSF) Data Mirror:** [https://osf.io/3agwr/](https://osf.io/3agwr/)
+- **Official Simula Companion Repository:** [https://github.com/simula/hyperaktiv](https://github.com/simula/hyperaktiv)
+
+### References
+
+- **Hicks, S. A., Stautland, A., Fasmer, O. B., Førland, W., Hammer, H. L., Halvorsen, P., Mjeldheim, K., Oedegaard, K. J., Osnes, B., Syrstad, V. E. G., Riegler, M. A., & Jakobsen, P. (2021).** *HYPERAKTIV: An Activity Dataset from Adult Patients with Attention-Deficit/Hyperactivity Disorder (ADHD)*. In *Proceedings of the 12th ACM Multimedia Systems Conference (MMSys '21)*. Association for Computing Machinery. [https://doi.org/10.1145/3458305.3478454](https://doi.org/10.1145/3458305.3478454)
+- **Conners, C. K. (2000).** *Conners' Continuous Performance Test II (CPT II) computer program for Windows technical guide and software manual*. Multi-Health Systems.
+
+```bibtex
+@inproceedings{hicks2021hyperaktiv,
+  author    = {Hicks, Steven A. and Stautland, Andrea and Fasmer, Ole Bernt and F{\o}rland, Wenche and Hammer, Hugo Lewi and Halvorsen, P{\aa}l and Mjeldheim, Kristin and Oedegaard, Ketil Joachim and Osnes, Berge and Syrstad, Vigdis Elin Gi{\ae}ver and Riegler, Michael A. and Jakobsen, Petter},
+  title     = {{HYPERAKTIV}: An Activity Dataset from Adult Patients with Attention-Deficit/Hyperactivity Disorder ({ADHD})},
+  booktitle = {Proceedings of the 12th ACM Multimedia Systems Conference (MMSys '21)},
+  year      = {2021},
+  publisher = {Association for Computing Machinery},
+  doi       = {10.1145/3458305.3478454}
+}
 ```
 
 > **Disclaimer:** This software is intended strictly for **academic, educational, and experimental** purposes. It computes raw CPT-II metrics and an experimental machine-learning probability score; it does **not** include proprietary Conners' normative $T$-score tables and must **not** be used for medical or psychological diagnosis.
