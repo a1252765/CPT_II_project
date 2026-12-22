@@ -13,6 +13,7 @@ from cpt_ii.report import (
     build_html_report,
     build_reading_interpretations,
     build_variables_glossary,
+    detect_share_base_url,
     generate_qr_png,
     load_session_snapshot,
     save_session_snapshot,
@@ -233,6 +234,8 @@ def test_qr_snapshot_and_html_report(tmp_path: Path) -> None:
     assert len(build_reading_interpretations(metrics, pred)) >= 5
     assert "Glosario de Variables y Biomarcadores" in html_text
     assert "hit_rt_cv" in html_text
+    assert 'src="https://cdn.plot.ly' not in html_text
+    assert len(html_bytes) > 500_000
     assert any(g["variable"] == "hit_rt_cv" for g in build_variables_glossary())
 
 
@@ -351,3 +354,27 @@ def test_simulated_session_is_not_persisted(tmp_path: Path) -> None:
         )
 
     assert list(tmp_path.iterdir()) == []
+
+
+def test_local_only_repository_and_container_qr_url(
+    tmp_path: Path, monkeypatch: object
+) -> None:
+    import pytest
+
+    assert isinstance(monkeypatch, pytest.MonkeyPatch)
+
+    # Sin MONGO_URI explícita: modo local directo sin intentar conexión
+    monkeypatch.delenv("MONGO_URI", raising=False)
+    repo = SessionRepository(sessions_dir=tmp_path, mongo_uri="")
+    assert repo.has_mongo_configured() is False
+    assert repo.is_mongo_available() is False
+
+    # CPT_PUBLIC_URL tiene prioridad máxima
+    monkeypatch.setenv("CPT_PUBLIC_URL", "http://192.168.1.44:8501/")
+    assert detect_share_base_url("localhost:8501") == "http://192.168.1.44:8501"
+    monkeypatch.delenv("CPT_PUBLIC_URL", raising=False)
+
+    # Dentro de un contenedor, localhost no debe sustituirse por IP bridge 172.x
+    monkeypatch.setattr("cpt_ii.report.is_running_in_container", lambda: True)
+    assert detect_share_base_url("localhost:8501") == "http://localhost:8501"
+    assert detect_share_base_url(None) == "http://localhost:8501"

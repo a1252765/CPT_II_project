@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import io
+import ipaddress
 import json
+import os
 import socket
 from dataclasses import asdict
 from pathlib import Path
@@ -14,6 +16,24 @@ import qrcode
 
 from cpt_ii.classifier import ClassificationResult
 from cpt_ii.scoring import CPTMetrics, TrialResult
+
+_DOCKER_BRIDGE_NET = ipaddress.ip_network("172.16.0.0/12")
+
+
+def is_running_in_container() -> bool:
+    """Detecta si la aplicación se está ejecutando dentro de Docker o Podman."""
+    return (
+        Path("/.dockerenv").exists()
+        or Path("/run/.containerenv").exists()
+        or bool(os.getenv("container"))
+    )
+
+
+def _is_container_bridge_ip(ip: str) -> bool:
+    try:
+        return ipaddress.ip_address(ip) in _DOCKER_BRIDGE_NET
+    except ValueError:
+        return False
 
 
 def get_lan_ip() -> str:
@@ -27,13 +47,30 @@ def get_lan_ip() -> str:
 
 
 def detect_share_base_url(host_header: str | None) -> str:
-    """Construye la URL base compartible reemplazando localhost por la IP LAN."""
+    """Construye la URL base compartible segura para host local y contenedores."""
+    public_url = os.getenv("CPT_PUBLIC_URL", "").strip()
+    if public_url:
+        return public_url.rstrip("/")
+
     if not host_header:
-        return f"http://{get_lan_ip()}:8501"
+        if is_running_in_container():
+            return "http://localhost:8501"
+        lan_ip = get_lan_ip()
+        host_ip = "localhost" if _is_container_bridge_ip(lan_ip) else lan_ip
+        return f"http://{host_ip}:8501"
+
     host = host_header.strip()
+    if host.startswith(("http://", "https://")):
+        return host.rstrip("/")
+
     if host.startswith("localhost") or host.startswith("127.0.0.1"):
         port = host.split(":", 1)[1] if ":" in host else "8501"
-        return f"http://{get_lan_ip()}:{port}"
+        if is_running_in_container():
+            return f"http://localhost:{port}"
+        lan_ip = get_lan_ip()
+        if _is_container_bridge_ip(lan_ip):
+            return f"http://localhost:{port}"
+        return f"http://{lan_ip}:{port}"
     return f"http://{host}"
 
 
@@ -397,10 +434,10 @@ def build_html_report(
     classification: ClassificationResult | None,
     figures: list[tuple[str, go.Figure]],
 ) -> bytes:
-    """Construye un reporte HTML autocontenido con métricas y gráficas Plotly."""
+    """Construye un reporte HTML autocontenido (100% offline con Plotly.js embebido)."""
     charts_html = []
     for idx, (title, fig) in enumerate(figures):
-        include_js: str | bool = "cdn" if idx == 0 else False
+        include_js: str | bool = True if idx == 0 else False
         fig_div = fig.to_html(
             full_html=False,
             include_plotlyjs=include_js,

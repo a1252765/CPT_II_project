@@ -276,6 +276,7 @@ def main() -> None:
         mode_option = st.radio(
             "Protocolo",
             options=[CPTMode.DEMO, CPTMode.FULL],
+            index=0 if st.session_state.get("mode_code") == CPTMode.DEMO.value else 1,
             format_func=lambda m: (
                 "Demo rápida (60 ensayos · ~2.3 min)"
                 if m == CPTMode.DEMO
@@ -288,6 +289,22 @@ def main() -> None:
             if use_seed
             else None
         )
+
+        # Sincronizar el protocolo elegido si la prueba aún no ha concluido
+        if (
+            st.session_state.get("completed_trials") is None
+            and st.session_state.get("mode_code") != mode_option.value
+        ):
+            st.session_state["specs"] = generate_cpt_session(
+                mode=mode_option, seed=seed
+            )
+            st.session_state["mode_label"] = (
+                "Demo (60)" if mode_option == CPTMode.DEMO else "CPT-II Estándar (360)"
+            )
+            st.session_state["mode_code"] = mode_option.value
+            st.session_state["runner_nonce"] = (
+                st.session_state.get("runner_nonce", 0) + 1
+            )
 
         col_btn1, col_btn2 = st.columns(2)
         if col_btn1.button("Nueva prueba", type="primary", use_container_width=True):
@@ -303,6 +320,7 @@ def main() -> None:
             st.session_state["duration_ms"] = 0
             st.session_state["session_key"] = None
             st.session_state["last_saved_path"] = None
+            st.session_state["saved_toast_shown"] = False
             st.session_state["is_simulated"] = False
             st.session_state["consent_accepted"] = False
             st.session_state["survey_completed"] = False
@@ -324,15 +342,18 @@ def main() -> None:
             st.session_state["duration_ms"] = sim_duration
             st.session_state["session_key"] = None
             st.session_state["last_saved_path"] = None
+            st.session_state["saved_toast_shown"] = False
             st.session_state["mongo_saved"] = False
             st.session_state["is_simulated"] = True
             st.rerun()
 
         st.divider()
-        if repo.is_mongo_available():
+        if not repo.has_mongo_configured():
+            st.info("Almacenamiento: Local (`data/sessions`)")
+        elif repo.is_mongo_available():
             st.success("Persistencia: MongoDB conectado")
         else:
-            st.warning("Persistencia: Solo respaldo local (`data/sessions`)")
+            st.warning("MongoDB no responde (usando respaldo local `data/sessions`)")
 
         st.markdown(
             "**Especificación técnica:**\n"
@@ -405,6 +426,7 @@ def main() -> None:
                 st.session_state["duration_ms"] = duration_ms
                 st.session_state["session_key"] = session_key
                 st.session_state["last_saved_path"] = str(saved_path)
+                st.session_state["saved_toast_shown"] = False
                 st.session_state["mongo_saved"] = mongo_ok
                 st.session_state["is_simulated"] = False
                 st.rerun()
@@ -414,13 +436,16 @@ def main() -> None:
                 "Modo simulación: estos datos son ficticios y **no se almacenaron** "
                 "en MongoDB ni en disco."
             )
-        elif st.session_state.get("last_saved_path"):
+        elif st.session_state.get("last_saved_path") and not st.session_state.get(
+            "saved_toast_shown", False
+        ):
             destino = (
                 "MongoDB + respaldo local"
                 if st.session_state.get("mongo_saved")
-                else "respaldo local (MongoDB no disponible)"
+                else "almacenamiento local (data/sessions)"
             )
             st.toast(f"Sesión guardada en {destino}")
+            st.session_state["saved_toast_shown"] = True
         metrics = compute_cpt_metrics(
             completed_trials,
             participant_id=st.session_state["participant_id"],
