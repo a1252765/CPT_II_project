@@ -1,38 +1,131 @@
-# CPT-II · Implementación Propia en Streamlit
+# Conners' CPT-II · Interactive Web Implementation & ADHD Screening Classifier
 
-Implementación interactiva de la prueba neuropsicológica **Conners' Continuous Performance Test II (CPT-II)** en Python + Streamlit, lista para descargarse y ejecutarse como contenedor Docker en **Windows, macOS (Intel y Apple Silicon) y Linux** sin instalar Python ni dependencias locales.
+An interactive, self-contained implementation of **Conners' Continuous Performance Test II (CPT-II)** built with **Python 3.12 + Streamlit**, integrating a supervised ADHD classification pipeline trained on the **HYPERAKTIV** clinical dataset and packaged as a multi-architecture **Docker** container (`linux/amd64` and `linux/arm64`) for portable execution on Windows, macOS, and Linux.
 
 ---
 
-## Ejecución rápida en cualquier computadora (1 solo comando)
+## 1. Scientific Background: CPT-II & the HYPERAKTIV Dataset
 
-Solo necesitas tener instalado **Docker** (Docker Desktop en Windows/macOS, o Docker/Podman en Linux). No necesitas clonar este repositorio.
+This project is an experimental companion to `ARC_project` and `MLS_project`, grounded in the **HYPERAKTIV** multimodal adult ADHD clinical dataset (**Hicks et al., 2021**), which combines psychiatric assessments, actigraphy, heart-rate variability (HRV), and computerized **Conners' Continuous Performance Test II (CPT-II)** records from adult patients evaluated for ADHD.
+
+### How the CPT-II Paradigm Works
+
+The CPT-II is a computerized **Go/No-Go** neurocognitive test designed to objectively measure **sustained attention**, **response inhibition (impulsivity)**, **reaction-time consistency**, and **vigilance over time**:
+
+- **Task rule:** Single capital letters flash briefly at the center of the screen for **`250 ms`**. The participant must press the **Spacebar** (or click/tap) as quickly and accurately as possible for **every letter (Go targets, 90%)**, and **withhold their response** whenever the letter **`X` (No-Go non-target, 10%)** appears.
+- **Standard Protocol (`full` mode):** **360 trials** (~14 minutes) organized into **6 blocks × 3 sub-blocks × 20 trials** (18 Go letters + 2 `X` letters per sub-block). Within every block, the three sub-blocks use randomized **Inter-Stimulus Intervals (ISIs)** of **`1 s`**, **`2 s`**, and **`4 s`** to test adaptation to changing stimulus pacing.
+- **Quick Demo Protocol (`demo` mode):** **60 trials** (~2.3 minutes; 2 blocks × 3 sub-blocks × 10 trials) preserving the exact `1 s / 2 s / 4 s` ISIs and `90% / 10%` Go/No-Go ratio.
+- **Response classification & quality control:**
+  - **Valid Hit:** Response to a Go letter with `RT ≥ 100 ms`.
+  - **Omission Error (Inattention):** Failure to respond to a Go letter (`RT = -1`).
+  - **Commission Error (Impulsivity):** Erroneous response to the No-Go letter `X`.
+  - **Perseveration:** Anticipatory or repetitive response with `RT < 100 ms`.
+  - **Session Validity Rule:** Follows the clinical quality filter used in HYPERAKTIV (`Raw Score Omissions < 300` on 360 trials, i.e., omission ratio `< 83.3%`) to exclude invalid or disconnected sessions.
+
+---
+
+## 2. Classification Features & Current Model (`MLS_project`)
+
+After completing the test, the application automatically extracts the exact **8 tabular features** engineered in `MLS_project` from the trial-by-trial sequence and demographic survey to run binary classification (**Control Profile — Class 0** vs. **ADHD-Compatible Profile — Class 1**):
+
+| Feature | Definition / Formula | Cognitive / Clinical Dimension |
+| :--- | :--- | :--- |
+| `SEX` | `0` = Female, `1` = Male | Demographic covariate (HYPERAKTIV coding) |
+| `AGE` | Age group (`1`: 17–29, `2`: 30–39, `3`: 40–49, `4`: 50+) | Demographic covariate (auto-mapped from age in years) |
+| `omission_rate` | `Omissions / Total Go Trials` (`0.0–1.0`) | **Inattention** / lapses of sustained focus |
+| `commission_rate` | `Commissions / Total No-Go 'X' Trials` (`0.0–1.0`) | **Impulsivity** / inhibitory control failure |
+| `hit_rt_mean` | Mean reaction time of valid Go hits (`ms`, `RT ≥ 100 ms`) | Overall **processing & motor speed** |
+| `hit_rt_std` | Standard deviation of valid Go hit RTs (`ms`) | **Absolute intra-individual variability** |
+| `hit_rt_cv` | `hit_rt_std / (hit_rt_mean + 1e-6)` | **Normalized attentional instability** (independent of base speed) |
+| `fatigue_rt_diff` | `Mean Hit RT (Final Block) − Mean Hit RT (Block 1)` (`ms`) | **Cognitive fatigue / vigilance decrement** over time |
+
+- **Current deployed model:** `Pipeline(RobustScaler(), RandomForestClassifier(max_depth=2, min_samples_leaf=2, random_state=42))` stored in `models/best_model.joblib`.
+- **Cross-validation benchmark (`MLS_project`, `n = 97` HYPERAKTIV adults, 5×5 Repeated Stratified CV):** `OOF ROC-AUC = 0.789`, `Accuracy = 73.2%`, `F1-macro = 0.732`.
+- **Additional CPT-II raw metrics computed for the dashboard & CSV export:** `Hit SE`, `VarSE`, Signal Detection Theory `d'` (detectability) and `β` (response style), `Perseverations`, and linear slopes `HitRTBlock`, `HitSEBlock`, `HitRTIsi`, and `HitSEIsi`.
+
+---
+
+## 3. Installing Docker (Windows, macOS & Linux)
+
+This application is published as a multi-architecture container image (`linux/amd64` and `linux/arm64`), so it runs natively on Windows PCs, Intel & Apple Silicon Macs, and Linux systems.
+
+### Windows (10 / 11 — x64 & ARM64)
+1. Install **Docker Desktop for Windows** using `winget` in PowerShell (or download the installer from [docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop/)):
+   ```powershell
+   winget install -e --id Docker.DockerDesktop
+   ```
+2. Follow the setup wizard and ensure the **WSL 2 backend** is enabled (restart if prompted).
+3. Launch **Docker Desktop** and verify in PowerShell:
+   ```powershell
+   docker --version
+   ```
+
+### macOS (Apple Silicon M1–M4 & Intel)
+1. Install **Docker Desktop for Mac** via Homebrew (or download the `.dmg` for your chip architecture from [docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop/)):
+   ```bash
+   brew install --cask docker
+   ```
+2. Open **Docker** from Applications and wait until the engine status shows *Running*.
+3. Verify in Terminal:
+   ```bash
+   docker --version
+   ```
+
+### Linux (Ubuntu / Debian & Fedora / RHEL)
+
+- **Ubuntu / Debian:**
+  ```bash
+  sudo apt update
+  sudo apt install -y ca-certificates curl
+  curl -fsSL https://get.docker.com | sudo sh
+  sudo usermod -aG docker "$USER"
+  ```
+- **Fedora:**
+  ```bash
+  sudo dnf install -y docker-cli containerd docker-compose-plugin
+  sudo systemctl enable --now docker
+  sudo usermod -aG docker "$USER"
+  ```
+  *(Log out and log back in after `usermod` so your user can run `docker` without `sudo`.)*
+- **Podman alternative (rootless Linux):** Every `docker run` command below also works as a drop-in replacement using `podman run`.
+
+---
+
+## 4. Quick Start: Run on Any Computer (Single Command)
+
+No repository clone, Python installation, or external database is required. Pull and run the published container directly:
 
 ```bash
 docker run --rm -p 8501:8501 ghcr.io/a1252765/cpt_ii_project:latest
 ```
 
-Luego abre tu navegador en: **http://localhost:8501**
+Then open **http://localhost:8501** in your web browser.
 
-### Opciones útiles al ejecutar el contenedor
+### Optional Runtime Flags
 
-- **Guardar las sesiones en tu computadora** (para no perderlas al cerrar el contenedor):
+- **Persist session files on your host machine:**
   ```bash
+  # macOS / Linux
   docker run --rm -p 8501:8501 \
     -v "$(pwd)/cpt_sessions:/app/data/sessions" \
     ghcr.io/a1252765/cpt_ii_project:latest
   ```
-  *(En PowerShell de Windows usa `${PWD}/cpt_sessions:/app/data/sessions`).*
+  ```powershell
+  # Windows PowerShell
+  docker run --rm -p 8501:8501 `
+    -v "${PWD}/cpt_sessions:/app/data/sessions" `
+    ghcr.io/a1252765/cpt_ii_project:latest
+  ```
 
-- **Habilitar la página privada de Estadísticas Globales** (definiendo tu contraseña de administrador):
+- **Enable the private Global Statistics & Database Admin page** (protected by password):
   ```bash
   docker run --rm -p 8501:8501 \
-    -e CPT_ADMIN_PASSWORD="tu-clave-segura" \
+    -e CPT_ADMIN_PASSWORD="your-strong-password" \
     -v "$(pwd)/cpt_sessions:/app/data/sessions" \
     ghcr.io/a1252765/cpt_ii_project:latest
   ```
 
-- **Compartir resultados por QR en tu red Wi-Fi local:** si deseas que otra persona escanee el código QR desde su celular en la misma red, pasa la IP local de tu computadora con `CPT_PUBLIC_URL` (o edítala directamente en el campo *URL base para el QR* del dashboard):
+- **Share results via QR code on your local Wi-Fi network:** pass your host computer's LAN IP via `CPT_PUBLIC_URL` (or edit the *URL base para el QR* field directly in the dashboard):
   ```bash
   docker run --rm -p 8501:8501 \
     -e CPT_PUBLIC_URL="http://192.168.1.50:8501" \
@@ -41,19 +134,19 @@ Luego abre tu navegador en: **http://localhost:8501**
 
 ---
 
-## Ejecución completa con MongoDB (`docker compose`)
+## 5. Full Stack with MongoDB (`docker compose`)
 
-Si prefieres persistir las sesiones en **MongoDB 7** además del respaldo local en `data/sessions/`:
+To persist completed real sessions in **MongoDB 7** alongside the local backup in `data/sessions/`:
 
 ```bash
 git clone https://github.com/a1252765/CPT_II_project.git
 cd CPT_II_project
 cp .env.example .env
-# Edita .env para definir CPT_ADMIN_PASSWORD
+# Edit .env and set CPT_ADMIN_PASSWORD
 docker compose up -d
 ```
 
-Para construir la imagen localmente en lugar de descargarla de GHCR:
+To build the image locally instead of pulling from GHCR:
 
 ```bash
 docker compose up --build -d
@@ -61,24 +154,32 @@ docker compose up --build -d
 
 ---
 
-## Características principales
+## 6. Key Application Features
 
-- **Protocolo estándar CPT-II (`full`):** 6 bloques × 3 sub-bloques × 20 ensayos (**360 ensayos**, ~14 min), duración de estímulo `250 ms`, ISIs de `1 s`, `2 s` y `4 s` permutados por bloque, y proporción `90% Go` (letras distintas de `X`) / `10% No-Go` (`X`).
-- **Modo Demo rápida (`demo`):** 2 bloques × 3 sub-bloques × 10 ensayos (**60 ensayos**, ~2.3 min) conservando los 3 ISIs y el ratio 90/10, además de un botón para **simular una sesión** en memoria (nunca se almacena en disco ni en BD).
-- **Captura de tiempos de reacción en milisegundos:** Componente bidireccional HTML/JS (`performance.now()` + `requestAnimationFrame`) embebido en Streamlit que registra barra espaciadora o clic/toque sin latencia de red.
-- **Aviso de privacidad y encuesta previa:** Consentimiento informado, generación automática de ID único sin colisiones (`CPT-YYMMDDHHMMSS-XXXXXX`) y encuesta previa (edad, sexo, diagnóstico previo de TDAH, uso de medicación y nombre/correo opcional).
-- **Motor de métricas crudas (`src/cpt_ii/scoring.py`):**
-  - `Raw Score Omissions`, `Raw Score Commissions`, `Raw Score Perseverations` (`RT < 100 ms`), `Raw Score HitRT`, `Raw Score HitSE`, `Raw Score VarSE`, `Raw Score DPrime` ($d'$), `Raw Score Beta` ($\beta$), y pendientes `HitRTBlock`, `HitSEBlock`, `HitRTIsi`, `HitSEIsi`.
-  - Regla de validez clínica equivalente a `Raw Score Omissions < 300` (en 360 ensayos).
-- **Evaluación experimental con modelo ML (`MLS_project`):** Integra el `RandomForestClassifier` entrenado sobre HYPERAKTIV (`OOF ROC-AUC = 0.789`, `Accuracy = 73.2%`), mostrando clasificación, probabilidad, nivel orientativo e importancia de biomarcadores.
-- **Dashboard interactivo, interpretación y exportación offline:**
-  - Gráficas interactivas en Plotly, interpretación personalizada de lecturas y glosario completo de variables (`hit_rt_cv`, `fatigue_rt_diff`, `d'`, `β`, etc.).
-  - **Reporte HTML 100% autocontenido (funciona sin internet)** con Plotly.js incrustado, código **QR** de acceso en red local, diccionario de variables (CSV) y CSV compatible con `ARC_project` (`;` / `utf-8-sig`).
-- **Página privada de Estadísticas Globales (`pages/1_Estadisticas_Globales.py`):** Protegida mediante `CPT_ADMIN_PASSWORD`, con análisis agregado de la cohorte, descarga consolidada y eliminación de registros.
+- **Millisecond-accurate stimulus runner:** Custom bidirectional HTML/JS Streamlit component (`performance.now()` + `requestAnimationFrame`) capturing Spacebar or click/touch responses locally in the browser with zero network jitter.
+- **Privacy notice & pre-test survey:** Mandatory informed consent gate, collision-free auto-generated participant IDs (`CPT-YYMMDDHHMMSS-XXXXXX`) for concurrent LAN sessions, and a pre-test survey collecting age, sex, prior ADHD diagnosis, current ADHD medication status, and optional name/email.
+- **Simulation safeguard:** The **Simular sesión** button lets reviewers inspect the full dashboard in memory without ever persisting synthetic data to MongoDB or disk.
+- **Interpretable dashboard & 100% offline reports:**
+  - Interactive Plotly charts (Hit RT by block, Hit RT by ISI, RT distribution histogram, and trial-by-trial timeline), personalized reading interpretations, and a full variable glossary (`hit_rt_cv`, `fatigue_rt_diff`, `d'`, `β`, etc.).
+  - **Standalone offline HTML report** with embedded `Plotly.js` (renders charts with no internet connection), LAN **QR code** viewer, Variable Dictionary CSV, trial-level CSV, and `ARC_project`-compatible CSV (`;` delimiter, `utf-8-sig`, `Trial1..360` / `Response1..360`).
+- **Private Global Statistics page (`pages/1_Estadisticas_Globales.py`):** Password-protected admin view (`CPT_ADMIN_PASSWORD`) showing aggregate cohort statistics, interactive charts, consolidated CSV export, and selective or bulk record deletion.
 
 ---
 
-## Ejecución y desarrollo local con `uv`
+## 7. Next Experiments: Benchmarking Additional Tree-Based Models
+
+The current classifier uses a shallow `RandomForestClassifier` (`max_depth=2`, `OOF ROC-AUC = 0.789`) selected to control overfitting on the original `n = 97` HYPERAKTIV sample. The next experimental phase will evaluate additional tree-based architectures to test whether stronger generalization and calibration can be achieved—both on HYPERAKTIV and on newly collected real CPT-II sessions:
+
+- **Candidate tree ensembles to benchmark:**
+  - **Gradient Boosted Decision Trees:** `XGBoost`, `LightGBM`, `CatBoost`, and scikit-learn's `HistGradientBoostingClassifier` with strong regularization (`max_depth`, `min_child_weight`, `subsample`, L1/L2 penalties) tailored for small-to-medium clinical tabular cohorts.
+  - **Randomized & Bagged Ensembles:** `ExtraTreesClassifier` and balanced/cost-sensitive `RandomForest` variants.
+- **Feature & evaluation upgrades:**
+  - Test adding richer CPT-II biomarkers already computed by this app (`VarSE`, `d'`, `Beta`, `HitRTBlock`, `HitRTIsi`, and `Perseverations`) alongside medication-status stratification (`on_medication`).
+  - Keep strict **Repeated Nested Stratified Cross-Validation (5×5)** with probability calibration (Platt/isotonic) and Brier score / ROC-AUC / PR-AUC tracking in MLflow so any replacement model must demonstrably outperform the current `RandomForestClassifier` baseline before replacing `models/best_model.joblib`.
+
+---
+
+## 8. Local Development (`uv`)
 
 ```bash
 uv sync
@@ -86,11 +187,11 @@ cp .env.example .env
 uv run streamlit run app.py
 ```
 
-### Pruebas y calidad de código
+### Linting & Unit Tests
 
 ```bash
 uv run ruff check src pages tests app.py
 uv run pytest -v
 ```
 
-> **Nota:** Esta herramienta tiene fines estrictamente académicos y experimentales. Calcula métricas crudas y una estimación estadística de referencia (`MLS_project`); no incluye baremos normativos comerciales ($T$-scores) ni sustituye una evaluación clínica profesional.
+> **Disclaimer:** This software is intended strictly for **academic, educational, and experimental** purposes. It computes raw CPT-II metrics and an experimental machine-learning probability score; it does **not** include proprietary Conners' normative $T$-score tables and must **not** be used for medical or psychological diagnosis.
